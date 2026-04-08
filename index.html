@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>M-PAY LOAN SYSTEM</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 0; padding: 24px; background: #f4f7fb; color: #1a202c; }
+    h1, h2 { color: #1a365d; margin-bottom: 10px; }
+    .panel { background: #fff; padding: 20px; margin-bottom: 18px; border-radius: 14px; box-shadow: 0 2px 10px rgba(0,0,0,.07); }
+    label { display: block; margin-top: 14px; font-weight: 700; }
+    input, select, textarea { width: 100%; padding: 12px; margin-top: 6px; border: 1px solid #cbd5e0; border-radius: 10px; font-size: 14px; }
+    button { margin-top: 14px; padding: 12px 18px; background: #2b6cb0; color: white; border: none; border-radius: 10px; cursor: pointer; font-size: 14px; }
+    button:hover { background: #2c5282; }
+    pre { background: #edf2f7; padding: 16px; border-radius: 10px; overflow-x: auto; white-space: pre-wrap; word-break: break-word; }
+    .inline-group { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .small-text { font-size: 13px; color: #4a5568; margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <h1>M-PAY LOAN SYSTEM</h1>
+
+  <div class="panel">
+    <h2>Borrower / Lender Setup</h2>
+    <div class="inline-group">
+      <div>
+        <label>Username <input id="newUsername" /></label>
+        <label>Phone <input id="newPhone" /></label>
+        <label>SIM number <input id="newSimNumber" /></label>
+        <label>Display Name <input id="newDisplayName" /></label>
+        <button onclick="createUser()">Create User</button>
+      </div>
+      <div>
+        <label>Find user by ID, username, phone, or SIM number <input id="searchQuery" /></label>
+        <button onclick="findUser()">Search User</button>
+        <div class="small-text">Use the found user object to get borrower or lender details.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Advanced Loan Request</h2>
+    <div class="inline-group">
+      <div>
+        <label>Borrower ID <input id="borrowerId" type="number" /></label>
+        <label>Borrower identifier (username, phone, SIM) <input id="borrowerQuery" /></label>
+      </div>
+      <div>
+        <label>Lender ID <input id="lenderId" type="number" /></label>
+        <label>Lender identifier (username, phone, SIM) <input id="lenderQuery" /></label>
+      </div>
+    </div>
+    <div class="inline-group">
+      <div>
+        <label>Loan amount <input id="loanAmount" type="number" /></label>
+        <label>Term days <input id="loanTerm" type="number" value="30" /></label>
+      </div>
+    <div class="inline-group">
+      <div>
+        <label>Interest rate % <input id="loanInterest" type="number" value="5" /></label>
+        <label>Installment amount <input id="installmentAmount" type="number" /></label>
+      </div>
+      <div>
+        <label>Auto deduct % <input id="autoDeductPercent" type="number" value="10" /></label>
+        <label>Payment frequency <select id="paymentFrequency"><option value="on_receive">On receive</option><option value="daily">Daily</option><option value="weekly">Weekly</option></select></label>
+      </div>
+    </div>
+    <label>Notes <textarea id="loanNotes"></textarea></label>
+    <button onclick="requestLoan()">Request Loan</button>
+  </div>
+
+  <div class="panel">
+    <h2>Loan Dashboard</h2>
+    <div class="inline-group">
+      <div>
+        <label>Load loans for User ID <input id="dashboardUserId" type="number" /></label>
+        <button onclick="fetchUserLoans()">Load Loans</button>
+      </div>
+      <div>
+        <label>Loan ID for details <input id="actionLoanId" type="number" /></label>
+        <button onclick="loadLoanDetails()">Load Loan Details</button>
+      </div>
+    </div>
+    <div class="inline-group">
+      <div>
+        <label>Manual repayment amount <input id="repaymentAmount" type="number" /></label>
+        <button onclick="repayLoan()">Manual Repay</button>
+      </div>
+      <div>
+        <label>Incoming payment amount <input id="incomingAmount" type="number" /></label>
+        <button onclick="incomingPayment()">Auto Deduct from Incoming</button>
+      </div>
+    </div>
+    <div class="inline-group">
+      <div>
+        <label>Staff key <input id="staffKey" /></label>
+        <button onclick="runScheduler()">Run Scheduled Payments</button>
+      </div>
+      <div>
+        <label>Support ticket loan ID <input id="supportLoanId" type="number" /></label>
+        <label>Support user ID <input id="supportUserId" type="number" /></label>
+      </div>
+      <div>
+        <label>Resolve ticket ID <input id="resolveTicketId" type="number" /></label>
+        <button onclick="resolveTicket()">Resolve Ticket</button>
+      </div>
+    </div>
+    <label>Support message <textarea id="supportMessage"></textarea></label>
+    <button onclick="createSupportTicket()">Open Support Ticket</button>
+    <label>Chat message <textarea id="chatMessage"></textarea></label>
+    <button onclick="sendChat()">Send Chat</button>
+  </div>
+
+  <div class="panel">
+    <h2>Result</h2>
+    <pre id="result">Use the controls above to see advanced loan data and workflow states.</pre>
+  </div>
+
+  <script>
+    const result = document.getElementById('result');
+
+    async function api(path, method = 'GET', body) {
+      const res = await fetch(path, {
+        method,
+        headers: body ? { 'Content-Type': 'application/json' } : undefined,
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      const data = await res.json();
+      return { status: res.status, data };
+    }
+
+    function show(response) {
+      result.textContent = JSON.stringify(response, null, 2);
+    }
+
+    async function createUser() {
+      const body = {
+        username: document.getElementById('newUsername').value,
+        phone: document.getElementById('newPhone').value,
+        sim_number: document.getElementById('newSimNumber').value,
+        display_name: document.getElementById('newDisplayName').value,
+      };
+      show(await api('/users', 'POST', body));
+    }
+
+    async function findUser() {
+      const query = document.getElementById('searchQuery').value;
+      show(await api(`/users/search?query=${encodeURIComponent(query)}`));
+    }
+
+    async function requestLoan() {
+      const body = {
+        borrower_id: Number(document.getElementById('borrowerId').value),
+        borrower_query: document.getElementById('borrowerQuery').value,
+        lender_id: Number(document.getElementById('lenderId').value),
+        lender_query: document.getElementById('lenderQuery').value,
+        amount: Number(document.getElementById('loanAmount').value),
+        term_days: Number(document.getElementById('loanTerm').value),
+        interest_rate: Number(document.getElementById('loanInterest').value),
+        installment_amount: Number(document.getElementById('installmentAmount').value) || undefined,
+        auto_deduct_percent: Number(document.getElementById('autoDeductPercent').value) || undefined,
+        payment_frequency: document.getElementById('paymentFrequency').value,
+        notes: document.getElementById('loanNotes').value,
+      };
+      show(await api('/loans/request', 'POST', body));
+    }
+
+    async function fetchUserLoans() {
+      const userId = Number(document.getElementById('dashboardUserId').value);
+      show(await api(`/users/${userId}/loans`));
+    }
+
+    async function loadLoanDetails() {
+      const loanId = Number(document.getElementById('actionLoanId').value);
+      const loan = await api(`/loans/${loanId}`);
+      const repayments = await api(`/loans/${loanId}/repayments`);
+      const support = await api(`/loans/${loanId}/support`);
+      show({ loan, repayments, support });
+    }
+
+    async function acceptLoan() {
+      const loanId = Number(document.getElementById('actionLoanId').value);
+      show(await api(`/loans/${loanId}/accept`, 'POST'));
+    }
+
+    async function repayLoan() {
+      const loanId = Number(document.getElementById('actionLoanId').value);
+      const body = { amount: Number(document.getElementById('repaymentAmount').value) };
+      show(await api(`/loans/${loanId}/repay`, 'POST', body));
+    }
+
+    async function runScheduler() {
+      const key = document.getElementById('staffKey').value;
+      const res = await fetch('/staff/scheduler/run', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-staff-key': key,
+        },
+      });
+      const data = await res.json();
+      show({ status: res.status, data });
+    }
+
+    async function incomingPayment() {
+      const loanId = Number(document.getElementById('actionLoanId').value);
+      const body = { received_amount: Number(document.getElementById('incomingAmount').value) };
+      show(await api(`/loans/${loanId}/incoming-payment`, 'POST', body));
+    }
+
+    async function createSupportTicket() {
+      const body = {
+        user_id: Number(document.getElementById('supportUserId').value),
+        loan_id: Number(document.getElementById('supportLoanId').value) || undefined,
+        message: document.getElementById('supportMessage').value,
+      };
+      show(await api('/support/ticket', 'POST', body));
+    }
+
+    async function resolveTicket() {
+      const ticketId = Number(document.getElementById('resolveTicketId').value);
+      show(await api(`/support/ticket/${ticketId}/resolve`, 'POST'));
+    }
+
+    async function sendChat() {
+      const body = {
+        user_id: Number(document.getElementById('supportUserId').value) || undefined,
+        message: document.getElementById('chatMessage').value,
+      };
+      show(await api('/chatbot/message', 'POST', body));
+    }
+  </script>
+</body>
+</html>
